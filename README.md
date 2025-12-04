@@ -1,16 +1,19 @@
 # ServiceNow Report Extraction Agent
 
-An AI-powered agent built with CrewAI and Playwright that automates the extraction of incident reports from ServiceNow. The agent performs a complete 9-step workflow from login to Excel export.
+An AI-powered agent built with CrewAI and Playwright that automates the extraction of incident reports from ServiceNow. The agent performs a complete 9-step workflow from login to Excel export, handling ServiceNow's iframe-based interface and dynamic content.
 
 ## Features
 
 - Automated login to ServiceNow
-- Navigation through ServiceNow interface
+- Navigation through ServiceNow interface (handles iframes)
 - Report creation and configuration
-- Automatic Excel export
-- File renaming with timestamp
+- Automatic Excel export via right-click context menu
+- File renaming with timestamp (format: `incident-YYYY-MM-DD-HH-MM-SS.xlsx`)
 - Retry logic with error handling
 - Screenshot capture on failures
+- Full iframe support for ServiceNow's gsft_main frame
+- Select2 dropdown handling for table selection
+- Angular.js integration for dynamic form elements
 
 ## Architecture
 
@@ -77,36 +80,40 @@ Run the agent:
 python main.py
 ```
 
-The agent will:
+The agent will automatically:
 1. Login to ServiceNow with your credentials
-2. Click "Start Building" button
-3. Open the "All" menu
-4. Search for and select "Reports"
-5. Click "New" to create a new report
-6. Configure the report:
+2. Open the "All" menu (left side navigation)
+3. Search for and select "Reports" from the filter menu
+4. Click "New" button to create a new report (in iframe)
+5. Configure the report:
    - Name: `report-{YYYY-MM-DD-HH-MM-SS}`
-   - Source Type: Table
-   - Table: Incidents
-7. Run the report
-8. Right-click on the number column and export to Excel
-9. Download and rename the file to `incident-{YYYY-MM-DD-HH-MM-SS}.xlsx`
+   - Source Type: Table (from dropdown)
+   - Table: Incident (from Select2 dropdown)
+6. Run the report
+7. Right-click on the Number column header and select "Export → Excel" from context menu
+8. Click "Download" button in the export dialog
+9. Automatically rename the downloaded file to `incident-{YYYY-MM-DD-HH-MM-SS}.xlsx`
+
+The entire process is automated and handles ServiceNow's iframe structure, dynamic content, and Angular.js interactions.
 
 ## Workflow Steps
 
 The agent executes the following 9-step workflow:
 
 1. **Login**: Authenticates with ServiceNow using provided credentials
-2. **Start Building**: Clicks the "Start Building" button in the upper right
-3. **Open Menu**: Clicks the "All" button on the left side to open the menu
-4. **Search Reports**: Types "reports" in the search bar and selects the Reports option
-5. **New Report**: Clicks the "New" button to create a new report
-6. **Configure Report**: 
-   - Sets report name with current datetime
-   - Selects "Table" as source type
-   - Selects "Incidents" table
-7. **Run Report**: Executes the report
-8. **Export**: Right-clicks on the number column and selects "Export - Excel"
-9. **Download**: Downloads the file and renames it with current datetime
+2. **Open Menu**: Clicks the "All" button (div with `role="menuitem"` and `aria-label="All"`) on the left side to open the menu
+3. **Search Reports**: Types "reports" in the filter search bar (`input#filter`) and selects the Reports option
+4. **New Report**: Clicks the "New" button (`button#sysverb_create_new`) in the iframe to create a new report
+5. **Configure Report**: 
+   - Sets report name (`input#report-name`) with current datetime format: `report-YYYY-MM-DD-HH-MM-SS`
+   - Selects "Table" from source type dropdown (`select#select-source-type`)
+   - Selects "Incident" table from Select2 dropdown (`#s2id_select-table-ajax`)
+6. **Run Report**: Clicks the "Run" button (`button#run-report`) to execute the report
+7. **Export**: Right-clicks on the Number column header (`th[name='number']`) and selects "Export → Excel" from context menu
+8. **Download**: Clicks the "Download" button (`button#download_button`) in the export dialog
+9. **Rename File**: Automatically renames downloaded file to `incident-YYYY-MM-DD-HH-MM-SS.xlsx`
+
+**Note**: Steps 4-9 all operate within ServiceNow's `gsft_main` iframe, which the agent handles automatically.
 
 ## File Structure
 
@@ -158,20 +165,62 @@ Log levels include INFO, WARNING, and ERROR with timestamps and context.
 
 ### Elements not found
 - ServiceNow interface may have changed
-- Check screenshots in the project directory for debugging
-- Review logs for specific selector failures
+- Check screenshots in the project directory for debugging (saved automatically on errors)
+- Review logs in `snow_agent.log` for specific selector failures
+- The agent automatically handles iframes - ensure you're not trying to interact with elements outside the iframe
+
+### Iframe-related issues
+- The agent automatically detects and uses the `gsft_main` iframe
+- If elements aren't found, check the logs to see which frame is being used
+- Screenshots are saved with full page capture for debugging
+
+### Select2 dropdown issues
+- The agent handles Select2 dropdowns (used for table selection)
+- If table selection fails, check that "Table" source type was selected first
+- Wait times are built-in for dynamic content loading
 
 ### Download issues
 - Verify download folder permissions
 - Check that export completed successfully
-- Review browser download settings
+- Files are automatically renamed to `incident-YYYY-MM-DD-HH-MM-SS.xlsx`
+- Default download location is system Downloads folder unless configured otherwise
+
+## Technical Details
+
+### Iframe Handling
+- ServiceNow uses iframes for main content (`gsft_main`)
+- The agent automatically detects and switches to the correct iframe context
+- All interactions after login operate within the iframe
+
+### Selector Strategy
+- Uses exact IDs when available (most reliable)
+- Falls back to attribute selectors (name, aria-label, etc.)
+- Multiple selector attempts with retry logic
+- Handles dynamic content with appropriate wait times
+
+### Angular.js Integration
+- ServiceNow uses Angular.js for dynamic forms
+- The agent triggers Angular change events when programmatically updating selects
+- Waits for Angular digest cycles to complete
+
+### Select2 Dropdowns
+- ServiceNow uses Select2 jQuery plugin for enhanced dropdowns
+- The agent handles Select2's special structure (aria-hidden elements, search inputs)
+- Types text character-by-character for better reliability
+
+### Error Handling
+- Automatic retry with exponential backoff (3 attempts by default)
+- Screenshots saved on failures for debugging
+- Detailed logging to both console and `snow_agent.log`
+- Full page screenshots for context
 
 ## Notes
 
 - The agent uses multiple selector strategies for robustness
 - Page loads are explicitly waited for to ensure stability
-- The browser runs in non-headless mode by default for visibility
+- The browser runs in non-headless mode by default for visibility (set `HEADLESS=true` in `.env` to run headless)
 - Files are automatically renamed with timestamps to avoid conflicts
+- All timestamps use format: `YYYY-MM-DD-HH-MM-SS`
 
 ## License
 
